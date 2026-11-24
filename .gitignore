@@ -8,6 +8,6 @@ Release/
 *.su
 *.list
 *.cyclo
-
+*.launch
 # CubeIDE workspace metadata
 .metadata/

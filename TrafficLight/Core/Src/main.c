@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "scheduler.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,7 +47,7 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
+static uint32_t pc9_task_id = NO_TASK_ID;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -62,7 +62,42 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void toggle_PA5(void)                 // period 50 ticks = 0.5 s
+{
+    HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+}
 
+static void toggle_PC9(void)                 // period 100 ticks = 1 s
+{
+    HAL_GPIO_TogglePin(LED_PC9_GPIO_Port, LED_PC9_Pin);
+}
+
+// Traffic light 2 colours (table from step 3.2: A,B = 0,1 yellow / 1,0 green / 1,1 red)
+static void tl2_yellow(void)
+{
+    HAL_GPIO_WritePin(TL2_A_GPIO_Port, TL2_A_Pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(TL2_B_GPIO_Port, TL2_B_Pin, GPIO_PIN_SET);
+}
+
+static void tl2_green(void)
+{
+    HAL_GPIO_WritePin(TL2_A_GPIO_Port, TL2_A_Pin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(TL2_B_GPIO_Port, TL2_B_Pin, GPIO_PIN_RESET);
+}
+
+static void tl2_red(void)
+{
+    HAL_GPIO_WritePin(TL2_A_GPIO_Port, TL2_A_Pin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(TL2_B_GPIO_Port, TL2_B_Pin, GPIO_PIN_SET);
+}
+
+// One-shot at 3 s: traffic light 1 red, then delete the PC9 task
+static void one_shot_test(void)
+{
+    HAL_GPIO_WritePin(TL1_A_GPIO_Port, TL1_A_Pin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(TL1_B_GPIO_Port, TL1_B_Pin, GPIO_PIN_SET);
+    SCH_Delete_Task(pc9_task_id);
+}
 /* USER CODE END 0 */
 
 /**
@@ -97,7 +132,15 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-
+  SCH_Init();
+   // DELAY, PERIOD in ticks of 10 ms. The comments show where each task lands in the list.
+   SCH_Add_Task(one_shot_test, 300, 0);     // empty list          -> [one_shot]
+   SCH_Add_Task(tl2_red,       500, 0);     // insert at the tail  -> runs at 5 s
+   SCH_Add_Task(tl2_yellow,    100, 0);     // insert at the head  -> runs at 1 s
+   SCH_Add_Task(tl2_green,     200, 0);     // insert in the middle -> runs at 2 s
+   SCH_Add_Task(toggle_PA5,      0, 50);    // new head, every 0.5 s
+   pc9_task_id = SCH_Add_Task(toggle_PC9, 0, 100);   // every 1 s
+   HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -107,6 +150,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+	    SCH_Dispatch_Tasks();
   }
   /* USER CODE END 3 */
 }
@@ -341,7 +385,13 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
-
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+{
+    if (htim->Instance == TIM2)
+    {
+        SCH_Update();
+    }
+}
 /* USER CODE END 4 */
 
 /**

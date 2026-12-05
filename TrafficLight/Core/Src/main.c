@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "scheduler.h"
 #include "software_timer.h"
+#include "button.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -62,52 +63,73 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-#define DEMO_RED_MS     3000
-#define DEMO_GREEN_MS   2000
-#define DEMO_YELLOW_MS  1000
+// ---- Step 5 button demo ----
+// BTN_1 press      : toggle LED PC9
+// BTN_2 press      : traffic light 1 next colour (off -> red -> green -> yellow)
+// BTN_3 long press : traffic light 2 next colour, repeats every 250 ms while held
+// BTN_4 press      : traffic light 2 off
+// USER press       : traffic light 1 off
+#define COLOUR_OFF     0
+#define COLOUR_RED     1
+#define COLOUR_GREEN   2
+#define COLOUR_YELLOW  3
 
-#define DEMO_RED     0
-#define DEMO_GREEN   1
-#define DEMO_YELLOW  2
+static int tl1_colour = COLOUR_OFF;
+static int tl2_colour = COLOUR_OFF;
 
-static int demo_state = DEMO_RED;
-
-static void toggle_PA5(void)
+static void toggle_PA5(void)                 // alive LED, every 0.5 s
 {
     HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
 }
 
-// Traffic light 1 red (1,1), green (1,0), yellow (0,1)
-static void tl1_write(GPIO_PinState a, GPIO_PinState b)
+// Table from step 3.2: off (0,0), yellow (0,1), green (1,0), red (1,1)
+static void tl_write(int road, int colour)
 {
-    HAL_GPIO_WritePin(TL1_A_GPIO_Port, TL1_A_Pin, a);
-    HAL_GPIO_WritePin(TL1_B_GPIO_Port, TL1_B_Pin, b);
-}
-
-// Task, every tick: move to the next colour when TIMER_DEMO expires
-static void timer_demo_task(void)
-{
-    if (timer_flag[TIMER_DEMO] == 0)
+    GPIO_PinState a = (colour == COLOUR_RED || colour == COLOUR_GREEN) ? GPIO_PIN_SET : GPIO_PIN_RESET;
+    GPIO_PinState b = (colour == COLOUR_RED || colour == COLOUR_YELLOW) ? GPIO_PIN_SET : GPIO_PIN_RESET;
+    if (road == 1)
     {
-        return;
-    }
-    if (demo_state == DEMO_RED)
-    {
-        tl1_write(GPIO_PIN_SET, GPIO_PIN_RESET);     // green
-        timer_set(TIMER_DEMO, DEMO_GREEN_MS);
-        demo_state = DEMO_GREEN;
-    }
-    else if (demo_state == DEMO_GREEN)
-    {
-        tl1_write(GPIO_PIN_RESET, GPIO_PIN_SET);     // yellow
-        timer_set(TIMER_DEMO, DEMO_YELLOW_MS);
-        demo_state = DEMO_YELLOW;
+        HAL_GPIO_WritePin(TL1_A_GPIO_Port, TL1_A_Pin, a);
+        HAL_GPIO_WritePin(TL1_B_GPIO_Port, TL1_B_Pin, b);
     }
     else
     {
-        tl1_write(GPIO_PIN_SET, GPIO_PIN_SET);       // red
-        timer_set(TIMER_DEMO, DEMO_RED_MS);
-        demo_state = DEMO_RED;
+        HAL_GPIO_WritePin(TL2_A_GPIO_Port, TL2_A_Pin, a);
+        HAL_GPIO_WritePin(TL2_B_GPIO_Port, TL2_B_Pin, b);
+    }
+}
+
+// Task, every tick: react to button events (the demo consumes each event it uses)
+static void button_demo_task(void)
+{
+    if (button_flag[BUTTON_1] == 1)
+    {
+        button_flag[BUTTON_1] = 0;
+        HAL_GPIO_TogglePin(LED_PC9_GPIO_Port, LED_PC9_Pin);
+    }
+    if (button_flag[BUTTON_2] == 1)
+    {
+        button_flag[BUTTON_2] = 0;
+        tl1_colour = (tl1_colour + 1) % 4;
+        tl_write(1, tl1_colour);
+    }
+    if (button_long_flag[BUTTON_3] == 1)
+    {
+        button_long_flag[BUTTON_3] = 0;
+        tl2_colour = (tl2_colour + 1) % 4;
+        tl_write(2, tl2_colour);
+    }
+    if (button_flag[BUTTON_4] == 1)
+    {
+        button_flag[BUTTON_4] = 0;
+        tl2_colour = COLOUR_OFF;
+        tl_write(2, tl2_colour);
+    }
+    if (button_flag[BUTTON_USER] == 1)
+    {
+        button_flag[BUTTON_USER] = 0;
+        tl1_colour = COLOUR_OFF;
+        tl_write(1, tl1_colour);
     }
 }
 /* USER CODE END 0 */
@@ -144,17 +166,14 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  	SCH_Init();
+  SCH_Init();
 
-	tl1_write(GPIO_PIN_SET, GPIO_PIN_SET);       // start in red
-	timer_set(TIMER_DEMO, DEMO_RED_MS);
+  // DELAY, PERIOD in ticks of 10 ms
+  SCH_Add_Task(button_run,       0, 1);    // sample and debounce, every tick
+  SCH_Add_Task(button_demo_task, 0, 1);    // demo, every tick
+  SCH_Add_Task(toggle_PA5,       0, 50);   // alive LED, every 0.5 s
 
-	// DELAY, PERIOD in ticks of 10 ms
-	SCH_Add_Task(timer_run,       0, 1);     // software timers, every tick
-	SCH_Add_Task(timer_demo_task, 0, 1);     // demo FSM, every tick
-	SCH_Add_Task(toggle_PA5,      0, 50);    // alive LED, every 0.5 s
-
-	HAL_TIM_Base_Start_IT(&htim2);
+  HAL_TIM_Base_Start_IT(&htim2);           // start the tick after all tasks are in
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -164,7 +183,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	    SCH_Dispatch_Tasks();
+    SCH_Dispatch_Tasks();
   }
   /* USER CODE END 3 */
 }

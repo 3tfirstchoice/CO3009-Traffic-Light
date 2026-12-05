@@ -9,11 +9,11 @@
 #include "main.h"
 #include "scheduler.h"
 
-#define PRESSED_STATE     GPIO_PIN_RESET        // step 3.3: the pin reads 0 while pressed
+#define PRESSED_STATE     GPIO_PIN_RESET
 #define NORMAL_STATE      GPIO_PIN_SET
 
-#define LONG_PRESS_MS     1000                  // hold this long for the first long-press event
-#define REPEAT_MS         250                   // then one more event every REPEAT_MS while held
+#define LONG_PRESS_MS     1000
+#define REPEAT_MS         250
 #define LONG_PRESS_TICKS  (LONG_PRESS_MS / TICK_MS)
 #define REPEAT_TICKS      (REPEAT_MS / TICK_MS)
 

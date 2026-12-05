@@ -23,7 +23,9 @@
 /* USER CODE BEGIN Includes */
 #include "scheduler.h"
 #include "software_timer.h"
-#include "traffic_light.h"
+#include "button.h"
+#include "fsm_automatic.h"
+#include "fsm_manual.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,87 +65,9 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-// ---- Step 5 traffic_light demo ----
-// Every 1 s the lights move to the next state:
-// RED_GREEN -> RED_YELLOW -> GREEN_RED -> YELLOW_RED -> ALL_OFF -> RED_GREEN ...
-// The state name is road 1 colour then road 2 colour; no state is green on both roads.
-#define DEMO_STEP_MS     1000
-
-#define DEMO_START       0
-#define DEMO_RED_GREEN   1
-#define DEMO_RED_YELLOW  2
-#define DEMO_GREEN_RED   3
-#define DEMO_YELLOW_RED  4
-#define DEMO_ALL_OFF     5
-
-static int demo_state = DEMO_START;
-
 static void toggle_PA5(void)
 {
-    HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
-}
-
-// Task, every tick. On each arrow: set the lights of the next state, restart TIMER_DEMO
-static void traffic_demo_task(void)
-{
-    switch (demo_state)
-    {
-    case DEMO_START:
-        traffic_set(1, TRAFFIC_RED);
-        traffic_set(2, TRAFFIC_GREEN);
-        timer_set(TIMER_DEMO, DEMO_STEP_MS);
-        demo_state = DEMO_RED_GREEN;
-        break;
-
-    case DEMO_RED_GREEN:
-        if (timer_flag[TIMER_DEMO] == 1)
-        {
-            traffic_set(2, TRAFFIC_YELLOW);
-            timer_set(TIMER_DEMO, DEMO_STEP_MS);
-            demo_state = DEMO_RED_YELLOW;
-        }
-        break;
-
-    case DEMO_RED_YELLOW:
-        if (timer_flag[TIMER_DEMO] == 1)
-        {
-            traffic_set(2, TRAFFIC_RED);     // road 2 red first, then road 1 green
-            traffic_set(1, TRAFFIC_GREEN);
-            timer_set(TIMER_DEMO, DEMO_STEP_MS);
-            demo_state = DEMO_GREEN_RED;
-        }
-        break;
-
-    case DEMO_GREEN_RED:
-        if (timer_flag[TIMER_DEMO] == 1)
-        {
-            traffic_set(1, TRAFFIC_YELLOW);
-            timer_set(TIMER_DEMO, DEMO_STEP_MS);
-            demo_state = DEMO_YELLOW_RED;
-        }
-        break;
-
-    case DEMO_YELLOW_RED:
-        if (timer_flag[TIMER_DEMO] == 1)
-        {
-            traffic_set(1, TRAFFIC_OFF);
-            traffic_set(2, TRAFFIC_OFF);
-            timer_set(TIMER_DEMO, DEMO_STEP_MS);
-            demo_state = DEMO_ALL_OFF;
-        }
-        break;
-
-    case DEMO_ALL_OFF:
-        if (timer_flag[TIMER_DEMO] == 1)
-        {
-            demo_state = DEMO_START;                // START sets red-green and the timer
-        }
-        break;
-
-    default:
-        demo_state = DEMO_START;
-        break;
-    }
+    HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);    // alive LED: the scheduler is running
 }
 /* USER CODE END 0 */
 
@@ -182,8 +106,10 @@ int main(void)
   SCH_Init();
 
   // DELAY, PERIOD in ticks of 10 ms
-  SCH_Add_Task(timer_run,         0, 1);   // software timers, every tick
-  SCH_Add_Task(traffic_demo_task, 0, 1);   // demo FSM, every tick
+  SCH_Add_Task(timer_run,         0, 1);   // software timers
+  SCH_Add_Task(button_run,        0, 1);   // read and debounce buttons
+  SCH_Add_Task(fsm_automatic_run, 0, 1);   // automatic mode
+  SCH_Add_Task(fsm_manual_run,    0, 1);   // manual mode
   SCH_Add_Task(toggle_PA5,        0, 50);  // alive LED, every 0.5 s
 
   HAL_TIM_Base_Start_IT(&htim2);           // start the tick after all tasks are in

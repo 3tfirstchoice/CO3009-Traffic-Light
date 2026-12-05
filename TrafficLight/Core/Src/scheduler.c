@@ -14,19 +14,19 @@ typedef struct
     void (*pTask)(void); // pointer to the task function
     uint32_t Delay;      // ticks AFTER the previous task in the list
     uint32_t Period;     // ticks between two runs, 0 = one-shot
-    uint8_t RunMe;       // ready flag, only meaningful for the first task
+    uint8_t RunMe;
     uint32_t TaskID;
 } sTask;
 
-static sTask SCH_tasks_G[SCH_MAX_TASKS]; // [0] = next task to become due
+static sTask SCH_tasks_G[SCH_MAX_TASKS];
 static uint8_t SCH_count = 0;            // number of tasks in the list
-static uint32_t newTaskID = 0;           // last ID given out
+static uint32_t newTaskID = 0;
 
 static uint32_t Get_New_Task_ID(void)
 {
     if (++newTaskID == NO_TASK_ID)
     {
-        newTaskID++; // skip 0 on wrap-around
+        newTaskID++;
     }
     return newTaskID;
 }
@@ -38,7 +38,7 @@ void SCH_Init(void)
     newTaskID = 0;
 }
 
-// O(1): runs in the timer ISR, only checks the first task
+// O(1) runs in the timer ISR, only checks the first task
 void SCH_Update(void)
 {
     if (SCH_count == 0)
@@ -55,17 +55,17 @@ void SCH_Update(void)
     }
 }
 
-// Sorted insert, O(N). Equal due time keeps FIFO order ('<=' below).
+
 static uint32_t Insert(void (*pF)(void), uint32_t delay, uint32_t period, uint32_t id)
 {
     uint32_t m = SCH_Lock();
     if (SCH_count >= SCH_MAX_TASKS)
-    { // check capacity first
+    {
+    	// check capacity first
         SCH_Unlock(m);
         return NO_TASK_ID;
     }
 
-    // Find the position: walk while the accumulated delay is still <= delay
     uint8_t idx = 0;
     uint32_t sum = 0;
     while (idx < SCH_count && sum + SCH_tasks_G[idx].Delay <= delay)
@@ -74,7 +74,7 @@ static uint32_t Insert(void (*pF)(void), uint32_t delay, uint32_t period, uint32
         idx++;
     }
 
-    // Shift the WHOLE record (including RunMe) of later tasks one slot right
+    // Shift the whole record of later tasks one slot right
     for (uint8_t i = SCH_count; i > idx; i--)
     {
         SCH_tasks_G[i] = SCH_tasks_G[i - 1];
@@ -116,7 +116,7 @@ void SCH_Dispatch_Tasks(void)
     while (SCH_count > 0 && SCH_tasks_G[0].RunMe)
     {
         sTask t = SCH_tasks_G[0]; // copy because the list may change inside the task
-        t.pTask();                // run to completion
+        t.pTask();
         // Delete fails if the task already deleted itself -> do not re-insert
         if (SCH_Delete_Task(t.TaskID) && t.Period > 0)
         {
@@ -125,7 +125,7 @@ void SCH_Dispatch_Tasks(void)
     }
 }
 
-// O(N): search by ID; the next task takes over the deleted task's Delay
+// O(N) search by ID
 uint8_t SCH_Delete_Task(uint32_t taskID)
 {
     if (taskID == NO_TASK_ID)

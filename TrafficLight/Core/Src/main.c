@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "scheduler.h"
+#include "software_timer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,7 +48,6 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-static uint32_t pc9_task_id = NO_TASK_ID;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -62,41 +62,53 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void toggle_PA5(void)                 // period 50 ticks = 0.5 s
+#define DEMO_RED_MS     3000
+#define DEMO_GREEN_MS   2000
+#define DEMO_YELLOW_MS  1000
+
+#define DEMO_RED     0
+#define DEMO_GREEN   1
+#define DEMO_YELLOW  2
+
+static int demo_state = DEMO_RED;
+
+static void toggle_PA5(void)
 {
     HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
 }
 
-static void toggle_PC9(void)                 // period 100 ticks = 1 s
+// Traffic light 1 red (1,1), green (1,0), yellow (0,1)
+static void tl1_write(GPIO_PinState a, GPIO_PinState b)
 {
-    HAL_GPIO_TogglePin(LED_PC9_GPIO_Port, LED_PC9_Pin);
+    HAL_GPIO_WritePin(TL1_A_GPIO_Port, TL1_A_Pin, a);
+    HAL_GPIO_WritePin(TL1_B_GPIO_Port, TL1_B_Pin, b);
 }
 
-// Traffic light 2 colours (table from step 3.2: A,B = 0,1 yellow / 1,0 green / 1,1 red)
-static void tl2_yellow(void)
+// Task, every tick: move to the next colour when TIMER_DEMO expires
+static void timer_demo_task(void)
 {
-    HAL_GPIO_WritePin(TL2_A_GPIO_Port, TL2_A_Pin, GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(TL2_B_GPIO_Port, TL2_B_Pin, GPIO_PIN_SET);
-}
-
-static void tl2_green(void)
-{
-    HAL_GPIO_WritePin(TL2_A_GPIO_Port, TL2_A_Pin, GPIO_PIN_SET);
-    HAL_GPIO_WritePin(TL2_B_GPIO_Port, TL2_B_Pin, GPIO_PIN_RESET);
-}
-
-static void tl2_red(void)
-{
-    HAL_GPIO_WritePin(TL2_A_GPIO_Port, TL2_A_Pin, GPIO_PIN_SET);
-    HAL_GPIO_WritePin(TL2_B_GPIO_Port, TL2_B_Pin, GPIO_PIN_SET);
-}
-
-// One-shot at 3 s: traffic light 1 red, then delete the PC9 task
-static void one_shot_test(void)
-{
-    HAL_GPIO_WritePin(TL1_A_GPIO_Port, TL1_A_Pin, GPIO_PIN_SET);
-    HAL_GPIO_WritePin(TL1_B_GPIO_Port, TL1_B_Pin, GPIO_PIN_SET);
-    SCH_Delete_Task(pc9_task_id);
+    if (timer_flag[TIMER_DEMO] == 0)
+    {
+        return;
+    }
+    if (demo_state == DEMO_RED)
+    {
+        tl1_write(GPIO_PIN_SET, GPIO_PIN_RESET);     // green
+        timer_set(TIMER_DEMO, DEMO_GREEN_MS);
+        demo_state = DEMO_GREEN;
+    }
+    else if (demo_state == DEMO_GREEN)
+    {
+        tl1_write(GPIO_PIN_RESET, GPIO_PIN_SET);     // yellow
+        timer_set(TIMER_DEMO, DEMO_YELLOW_MS);
+        demo_state = DEMO_YELLOW;
+    }
+    else
+    {
+        tl1_write(GPIO_PIN_SET, GPIO_PIN_SET);       // red
+        timer_set(TIMER_DEMO, DEMO_RED_MS);
+        demo_state = DEMO_RED;
+    }
 }
 /* USER CODE END 0 */
 
@@ -132,15 +144,17 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  SCH_Init();
-   // DELAY, PERIOD in ticks of 10 ms. The comments show where each task lands in the list.
-   SCH_Add_Task(one_shot_test, 300, 0);     // empty list          -> [one_shot]
-   SCH_Add_Task(tl2_red,       500, 0);     // insert at the tail  -> runs at 5 s
-   SCH_Add_Task(tl2_yellow,    100, 0);     // insert at the head  -> runs at 1 s
-   SCH_Add_Task(tl2_green,     200, 0);     // insert in the middle -> runs at 2 s
-   SCH_Add_Task(toggle_PA5,      0, 50);    // new head, every 0.5 s
-   pc9_task_id = SCH_Add_Task(toggle_PC9, 0, 100);   // every 1 s
-   HAL_TIM_Base_Start_IT(&htim2);
+  	SCH_Init();
+
+	tl1_write(GPIO_PIN_SET, GPIO_PIN_SET);       // start in red
+	timer_set(TIMER_DEMO, DEMO_RED_MS);
+
+	// DELAY, PERIOD in ticks of 10 ms
+	SCH_Add_Task(timer_run,       0, 1);     // software timers, every tick
+	SCH_Add_Task(timer_demo_task, 0, 1);     // demo FSM, every tick
+	SCH_Add_Task(toggle_PA5,      0, 50);    // alive LED, every 0.5 s
+
+	HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
 
   /* Infinite loop */

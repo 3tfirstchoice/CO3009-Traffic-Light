@@ -24,8 +24,11 @@
 #include "scheduler.h"
 #include "software_timer.h"
 #include "button.h"
+#include "lcd.h"
+#include "dht20.h"
 #include "fsm_automatic.h"
 #include "fsm_manual.h"
+#include "fsm_tuning.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -67,7 +70,7 @@ static void MX_TIM2_Init(void);
 /* USER CODE BEGIN 0 */
 static void toggle_PA5(void)
 {
-    HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);    // alive LED: the scheduler is running
+    HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);    // alive LED
 }
 /* USER CODE END 0 */
 
@@ -103,16 +106,20 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  lcd_init();
   SCH_Init();
 
   // DELAY, PERIOD in ticks of 10 ms
-  SCH_Add_Task(timer_run,         0, 1);   // software timers
-  SCH_Add_Task(button_run,        0, 1);   // read and debounce buttons
-  SCH_Add_Task(fsm_automatic_run, 0, 1);   // automatic mode
-  SCH_Add_Task(fsm_manual_run,    0, 1);   // manual mode
-  SCH_Add_Task(toggle_PA5,        0, 50);  // alive LED, every 0.5 s
+  SCH_Add_Task(timer_run,         0,  1);    // software timers
+  SCH_Add_Task(button_run,        0,  1);    // buttons
+  SCH_Add_Task(fsm_automatic_run, 0,  1);    // automatic mode
+  SCH_Add_Task(fsm_manual_run,    0,  1);    // manual mode
+  SCH_Add_Task(fsm_tuning_run,    0,  1);    // tuning mode
+  SCH_Add_Task(lcd_run,           0,  1);    // send LCD text
+  SCH_Add_Task(dht20_run,         10, 200);  // DHT20, every 2 s
+  SCH_Add_Task(toggle_PA5,        0,  50);   // alive LED, every 0.5 s
 
-  HAL_TIM_Base_Start_IT(&htim2);           // start the tick after all tasks are in
+  HAL_TIM_Base_Start_IT(&htim2);             // start the tick after all tasks are in
   /* USER CODE END 2 */
 
   /* Infinite loop */

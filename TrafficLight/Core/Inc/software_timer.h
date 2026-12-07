@@ -13,7 +13,8 @@
 
 typedef enum
 {
-    TIMER_AUTO = 0,     // fsm_automatic: time left in the current state
+    TIMER_AUTO = 0,     // fsm_automatic: time left in the state
+    TIMER_BLINK,        // fsm_tuning: yellow blink
     TIMER_COUNT
 } TimerId;
 

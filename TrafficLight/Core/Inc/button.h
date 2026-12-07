@@ -23,6 +23,7 @@ typedef enum
 // Set by button_run(); the FSM that uses an event clears the flag itself
 extern uint8_t button_flag[BUTTON_COUNT];       // 1 = button was pressed
 extern uint8_t button_long_flag[BUTTON_COUNT];  // 1 = held 1 s, then again every 250 ms while held
+extern uint8_t button_short_flag[BUTTON_COUNT]; // 1 = released before a long press
 
 // Scheduler task, every tick (10 ms): sample all buttons and debounce
 void button_run(void);

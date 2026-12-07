@@ -8,13 +8,13 @@
 #ifndef GLOBAL_H
 #define GLOBAL_H
 
-// ---- Button roles (button ids from button.h) ----
-#define BUTTON_MODE   BUTTON_1    // change mode: automatic <-> manual
-#define BUTTON_NEXT   BUTTON_2    // manual mode: go to the next light state
+// Button roles
+#define BUTTON_MODE   BUTTON_1      // automatic -> manual -> tuning -> automatic
+#define BUTTON_NEXT   BUTTON_2      // manual: next lights, tuning: next light to set
+#define BUTTON_SET    BUTTON_3      // tuning: press +1 s, hold -1 s
+#define BUTTON_SAVE   BUTTON_4      // tuning: save
 
-// ---- Values of status ----
-// The name gives the light of road 1, then road 2.
-// Automatic and manual use the same 4 pairs, so no state is green on both roads.
+// Values of status, name = light of road 1 then road 2
 #define AUTO_INIT           0
 #define AUTO_RED1_GREEN2    1
 #define AUTO_RED1_YELLOW2   2
@@ -26,13 +26,27 @@
 #define MAN_GREEN1_RED2     13
 #define MAN_YELLOW1_RED2    14
 
-// Current state; each FSM only acts on its own values
+#define TUNE_INIT           20
+#define TUNE_RED            21
+#define TUNE_GREEN          22
+#define TUNE_YELLOW         23
+
+// Values of tune_message
+#define TUNE_MSG_NONE       0
+#define TUNE_MSG_SAVED      1
+#define TUNE_MSG_ERROR      2
+
 extern int status;
 
-// Durations in seconds. Rule: time_red = time_green + time_yellow,
-// because one road stays red while the other goes green then yellow.
+// Durations in seconds, rule: red = green + yellow
 extern int time_red;
 extern int time_green;
 extern int time_yellow;
+
+// Values being edited in tuning mode
+extern int tune_red;
+extern int tune_green;
+extern int tune_yellow;
+extern int tune_message;
 
 #endif /* GLOBAL_H */

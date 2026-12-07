@@ -19,6 +19,7 @@
 
 uint8_t button_flag[BUTTON_COUNT];
 uint8_t button_long_flag[BUTTON_COUNT];
+uint8_t button_short_flag[BUTTON_COUNT];
 
 static GPIO_TypeDef *const button_port[BUTTON_COUNT] =
 {
@@ -37,6 +38,7 @@ static GPIO_PinState KeyReg2[BUTTON_COUNT] = {NORMAL_STATE, NORMAL_STATE, NORMAL
 static GPIO_PinState KeyReg3[BUTTON_COUNT] = {NORMAL_STATE, NORMAL_STATE, NORMAL_STATE, NORMAL_STATE, NORMAL_STATE};
 
 static uint16_t hold_ticks[BUTTON_COUNT];       // ticks held since the last press or long-press event
+static uint8_t was_long[BUTTON_COUNT];          // 1 = this press became a long press
 
 void button_run(void)
 {
@@ -59,6 +61,11 @@ void button_run(void)
             if (KeyReg3[i] == PRESSED_STATE)
             {
                 button_flag[i] = 1;
+                was_long[i] = 0;
+            }
+            else if (was_long[i] == 0)
+            {
+                button_short_flag[i] = 1;
             }
         }
         else if (KeyReg3[i] == PRESSED_STATE)           // still held
@@ -67,6 +74,7 @@ void button_run(void)
             if (hold_ticks[i] >= LONG_PRESS_TICKS)
             {
                 button_long_flag[i] = 1;
+                was_long[i] = 1;
                 hold_ticks[i] = LONG_PRESS_TICKS - REPEAT_TICKS;  // next event after REPEAT_MS
             }
         }

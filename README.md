@@ -53,12 +53,11 @@ Only the modules (button, traffic_light, lcd, dht20) and main.c call HAL.
 
 ## Build and flash
 
-1. Open the `TrafficLight` project in STM32CubeIDE and build (Ctrl+B).
-2. Flash with STM32CubeProgrammer CLI (PowerShell):
-
-```
-& "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe" -c port=SWD mode=UR -w "TrafficLight\Debug\TrafficLight.elf" -v -rst
-```
+1. Open the `TrafficLight` project in STM32CubeIDE and build it (Ctrl+B). The output file is `TrafficLight/Debug/TrafficLight.elf`.
+2. Connect the board with a USB cable and open STM32CubeProgrammer.
+3. Select ST-LINK on the right panel, then press Connect.
+4. Open the Erasing & Programming tab, browse to `TrafficLight.elf`, tick Verify programming and Run after programming.
+5. Press Start Programming, then Disconnect. The board starts in automatic mode.
 
 ## Usage
 

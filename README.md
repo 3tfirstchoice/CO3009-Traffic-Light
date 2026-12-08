@@ -6,7 +6,7 @@ Course project for Microprocessors – Microcontrollers (CO3009), HCMUT.
 
 | Name | Student ID | GitHub |
 |---|---|---|
-| Tang Thanh Truong (leader) | 2413750 | @3tfirstchoice |
+| Tang Thanh Truong | 2413750 | @3tfirstchoice |
 | Huynh Gia Bao | 2410232 | @uninghetvatli |
 
 ## Hardware

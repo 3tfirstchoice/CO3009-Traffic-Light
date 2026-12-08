@@ -11,8 +11,7 @@
 #include "software_timer.h"
 #include "traffic_light.h"
 
-// Arrow into manual mode: the lights stay as they are,
-// the automatic timer stops, an old NEXT press is dropped
+// Into manual mode: keep the lights, stop the timer, drop an old NEXT press
 static void go_to_manual(int manual_status)
 {
     timer_stop(TIMER_AUTO);
@@ -90,6 +89,6 @@ void fsm_automatic_run(void)
         break;
 
     default:
-        break;      // a state of another FSM: nothing to do
+        break;      // state of another FSM
     }
 }

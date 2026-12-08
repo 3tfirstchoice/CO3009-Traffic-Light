@@ -29,6 +29,7 @@
 #include "fsm_automatic.h"
 #include "fsm_manual.h"
 #include "fsm_tuning.h"
+#include "display.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -116,6 +117,7 @@ int main(void)
   SCH_Add_Task(fsm_manual_run,    0,  1);    // manual mode
   SCH_Add_Task(fsm_tuning_run,    0,  1);    // tuning mode
   SCH_Add_Task(lcd_run,           0,  1);    // send LCD text
+  SCH_Add_Task(display_run,       0,  25);   // LCD screen, every 250 ms
   SCH_Add_Task(dht20_run,         10, 200);  // DHT20, every 2 s
   SCH_Add_Task(toggle_PA5,        0,  50);   // alive LED, every 0.5 s
 

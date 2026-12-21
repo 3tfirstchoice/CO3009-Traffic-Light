@@ -1,0 +1,18 @@
+\section{Giới thiệu dự án}
+\subsection{Tổng quan}
+
+\subsection{Các chức năng của hệ thống}
+\begin{table}[h!]
+\centering
+\small
+\caption{Danh sách các chức năng của hệ thống}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|c|l|X|X|}
+\hline
+\textbf{STT} & \multicolumn{1}{c|}{\textbf{Chức năng}} & \multicolumn{1}{c|}{\textbf{Mô tả}} & \multicolumn{1}{c|}{\textbf{Thao tác / Nút nhấn}} \\ \hline
+1 & Chế độ tự động & [...] & [...] \\ \hline
+2 & Chế độ bằng tay & [...] & [...] \\ \hline
+3 & Chế độ chỉnh thời gian & Hiệu chỉnh thời lượng sáng ($1\text{–}99\text{ s}$) cho ba loại đèn Đỏ, Xanh, Vàng; kiểm tra điều kiện đồng bộ thời gian $T_{\text{Đỏ}} = T_{\text{Xanh}} + T_{\text{Vàng}}$ trước khi lưu. & \texttt{BTN\_1}: Thoát chế độ sang tự động; \texttt{BTN\_2}: Chọn màu đèn; \texttt{BTN\_3}: Nhấn tăng $+1\text{ s}$ / giữ giảm $-1\text{ s}$; \texttt{BTN\_4}: Lưu thông số. \\ \hline
+4 & Hiển thị nhiệt độ, độ ẩm & Đọc cảm biến DHT20 qua I2C định kỳ mỗi $2\text{ s}$ và hiển thị tại hàng 1 màn hình LCD theo định dạng \texttt{T:<nhiệt độ>C H:<độ ẩm>\%} trong chế độ Tự động và Bằng tay. & Tự động cập nhật định kỳ (không cần thao tác nút nhấn). \\ \hline
+\end{tabularx}
+\end{table}

@@ -1,0 +1,177 @@
+\section{Hiện thực dự án}
+\subsection{Hiện thực các module phụ trợ}
+\subsubsection{DHT20 và LCD (I2C)}
+
+Cảm biến nhiệt độ, độ ẩm DHT20 giao tiếp qua chuẩn I2C1 với địa chỉ 7-bit là \texttt{0x38} (dịch trái 1 bit thành \texttt{0x70} khi truyền qua hàm HAL). Để thu thập dữ liệu môi trường mà không làm nghẽn hệ thống khi gọi \texttt{HAL\_Delay}, quá trình đọc cảm biến được chia làm hai pha bất đồng bộ thông qua scheduler. Cứ mỗi $2\text{ s}$, tác vụ \texttt{dht20\_run()} gửi mã lệnh đo 3 byte \texttt{\{0xAC, 0x33, 0x00\}} tới cảm biến; nếu truyền thành công, hàm này lập tức tạo một \textit{one-shot task} (\texttt{dht20\_read\_result()}) với thời gian trễ $80\text{ ms}$ (8 tick) và chu kỳ bằng $0$ để đọc kết quả ngay khi quá trình chuyển đổi hoàn tất.
+
+Khi tác vụ \texttt{dht20\_read\_result()} được gọi, hệ thống đọc 7 byte dữ liệu từ DHT20 và kiểm tra bit trạng thái bận (\texttt{data[0] \& 0x80}); nếu cảm biến chưa sẵn sàng hoặc lỗi truyền nhận, giá trị đo hợp lệ trước đó vẫn được bảo toàn. Từ dữ liệu nhận được, 20 bit độ ẩm thô $S_{RH}$ (ghép từ \texttt{data[1]}, \texttt{data[2]} và 4 bit cao của \texttt{data[3]}) cùng 20 bit nhiệt độ thô $S_T$ (ghép từ 4 bit thấp của \texttt{data[3]}, \texttt{data[4]} và \texttt{data[5]}) được trích xuất và quy đổi sang đơn vị vật lý theo công thức trong datasheet có cộng làm tròn số nguyên ($2^{19} = \text{FULL\_SCALE}/2$ với $\text{FULL\_SCALE} = 2^{20}$):
+$$RH = \left\lfloor \frac{S_{RH} \times 100 + 2^{19}}{2^{20}} \right\rfloor \ (\%), \qquad T = \left\lfloor \frac{S_T \times 200 + 2^{19}}{2^{20}} \right\rfloor - 50 \ (^\circ\text{C})$$
+Các giá trị đã quy đổi được lưu nội bộ và cung cấp cho lớp hiển thị thông qua hai hàm truy xuất \texttt{dht20\_get\_temperature()} và \texttt{dht20\_get\_humidity()}.
+
+Màn hình LCD $16\times 2$ sử dụng bộ mở rộng I2C PCF8574 tại địa chỉ 7-bit \texttt{0x21} (\texttt{0x21 << 1}) và hoạt động ở chế độ giao tiếp 4-bit, trong đó mỗi byte lệnh hoặc ký tự được tách thành hai nửa nibble cao/thấp kết hợp cùng các bit điều khiển \texttt{RS}, \texttt{EN} và \texttt{BACKLIGHT}. Nhằm loại bỏ hoàn toàn độ trễ chặn CPU trong giai đoạn khởi động phần cứng, hàm \texttt{lcd\_init\_step()} tổ chức quy trình khởi tạo thành 13 bước tuần tự thực thi trong tác vụ định kỳ \texttt{lcd\_run()} (chu kỳ $10\text{ ms}$): chờ ổn định nguồn $50\text{ ms}$ đầu tiên, gửi chuỗi chuyển sang chế độ 4-bit (\texttt{0x30} ba lần và \texttt{0x20}), sau đó cấu hình chế độ 2 dòng (\texttt{0x28}), xóa màn hình (\texttt{0x01}), chế độ dịch con trỏ (\texttt{0x06}) và bật hiển thị (\texttt{0x0C}).
+
+Module áp dụng kỹ thuật (\textit{double buffering}) với hai mảng ký tự $2 \times 16$ là \texttt{screen} (nội dung đích) và \texttt{shown} (nội dung đang hiển thị thực tế). Các hàm giao diện như \texttt{lcd\_clear()}, \texttt{lcd\_set\_cursor()}, \texttt{lcd\_print\_string()}, \texttt{lcd\_print\_number()} chỉ cập nhật trực tiếp trên bộ đệm \texttt{screen} trong RAM mà không truy xuất bus I2C. Tại mỗi chu kỳ $10\text{ ms}$ sau khi khởi tạo xong, \texttt{lcd\_run()} so sánh từng hàng của \texttt{screen} với \texttt{shown} và chỉ gửi dữ liệu I2C cho tối đa một hàng có sự thay đổi, giúp giảm thiểu đáng kể lưu lượng truyền trên bus I2C1.
+
+\subsection{Thiết kế máy trạng thái}
+\subsubsection{Máy trạng thái chế độ chỉnh thời gian}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{Images/fsm_tunning.pdf}
+    \caption{Máy trạng thái của chế độ chỉnh thời gian}
+    \label{fig:placeholder}
+\end{figure}
+Chế độ tunning đảm nhận việc hiệu chỉnh thời lượng sáng (tính theo giây, giới hạn trong khoảng $[1, 99]\text{ s}$) cho ba loại đèn đỏ, xanh và vàng. Cấu trúc của máy trạng thái gồm một trạng thái khởi tạo ban đầu (\texttt{TUNE\_INIT}) và ba trạng thái chỉnh thông số tương ứng với từng màu đèn (\texttt{TUNE\_RED}, \texttt{TUNE\_GREEN} và \texttt{TUNE\_YELLOW}).
+
+Khi vừa chuyển từ chế độ bằng tay sang, hệ thống đi qua trạng thái \texttt{TUNE\_INIT} để sao lưu bộ thời gian đang áp dụng (\texttt{time\_red}, \texttt{time\_green}, \texttt{time\_yellow}) sang các biến tạm (\texttt{tune\_red}, \texttt{tune\_green}, \texttt{tune\_yellow}), đồng thời xóa cờ sự kiện của các nút chức năng còn tồn đọng và kích hoạt blink timer với chu kỳ $500\text{ ms}$ trước khi chuyển sang trạng thái \texttt{TUNE\_RED}. Trong suốt quá trình hiệu chỉnh ở cả ba trạng thái, hàm \texttt{blink()} điều khiển hai tuyến đèn nhấp nháy luân phiên đúng màu đèn đang chỉnh với tần số $2\text{ Hz}$ (nửa chu kỳ đầu bật tuyến 1 và tắt tuyến 2; nửa chu kỳ sau đảo ngược lại), vừa giúp người vận hành nhận biết trực quan thông số đang chọn, vừa ngăn chặn tuyệt đối nguy cơ hai tuyến cùng bật đèn Xanh.
+
+Tại mỗi trạng thái chỉnh màu đèn, hệ thống liên tục kiểm tra đồng thời bốn sự kiện nút nhấn để điều hướng hoặc cập nhật dữ liệu. Khi người dùng nhấn nút chuyển thông số (\texttt{BTN\_2} -- \texttt{BUTTON\_NEXT}), máy trạng thái luân chuyển tuần tự theo vòng khép kín từ \texttt{TUNE\_RED} sang \texttt{TUNE\_GREEN}, tiếp đến \texttt{TUNE\_YELLOW} và quay lại \texttt{TUNE\_RED}. Để thay đổi giá trị thời gian tại chỗ, người dùng thao tác trên nút chỉnh (\texttt{BTN\_3} -- \texttt{BUTTON\_SET}): mỗi lần nhấn ngắn (\texttt{button\_short\_flag}) sẽ tăng giá trị tạm thêm $1\text{ s}$ (không vượt quá $99\text{ s}$), trong khi thao tác nhấn giữ (\texttt{button\_long\_flag}) sẽ giảm giá trị tạm đi $1\text{ s}$ (không thấp hơn $1\text{ s}$), đồng thời xóa thông báo trạng thái trước đó về mặc định (\texttt{TUNE\_MSG\_NONE}).
+
+Khi người dùng nhấn nút xác nhận lưu (\texttt{BTN\_4} -- \texttt{BUTTON\_SAVE}), hệ thống thực hiện kiểm tra ràng buộc đồng bộ pha $T_{\text{Đỏ}} = T_{\text{Xanh}} + T_{\text{Vàng}}$. Nếu điều kiện thỏa mãn, bộ ba giá trị tạm được ghi đè vào các biến thời gian chính thức và màn hình hiển thị thông báo \texttt{SAVED}; ngược lại, hệ thống giữ nguyên thông số cũ và xuất cảnh báo lỗi \texttt{ERROR: R != G+Y}. Cuối cùng, tại bất kỳ trạng thái nào trong ba trạng thái chỉnh, việc nhấn nút chuyển chế độ (\texttt{BTN\_1} -- \texttt{BUTTON\_MODE}) sẽ dừng blink timer và đưa hệ thống về trạng thái \texttt{AUTO\_INIT} để khởi động lại chu kỳ hoạt động tự động.
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Bảng chuyển trạng thái chế độ chỉnh thời gian}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{|l|l|X|l|}
+\hline
+\textbf{Trạng thái} & \textbf{Điều kiện chuyển} & \textbf{Hành động} & \textbf{Trạng thái kế} \\ \hline
+\texttt{TUNE\_INIT} & Vô điều kiện & Sao lưu \texttt{time\_*} $\rightarrow$ \texttt{tune\_*}; xóa cờ nút; bật \texttt{TIMER\_BLINK} ($500\text{ ms}$) & \texttt{TUNE\_RED} \\ \hline
+\multirow{4}{*}{\texttt{TUNE\_RED}} 
+  & \texttt{BTN\_3} & Nhấn: $+1\text{ s}$; giữ: $-1\text{ s}$ cho \texttt{tune\_red} ($1\text{–}99\text{ s}$) & \texttt{TUNE\_RED} \\ \cline{2-4}
+  & \texttt{BTN\_4} & Kiểm tra $R = G + Y$; lưu và báo \texttt{SAVED} hoặc \texttt{ERROR} & \texttt{TUNE\_RED} \\ \cline{2-4}
+  & \texttt{BTN\_2} & Chuyển sang chỉnh đèn Xanh & \texttt{TUNE\_GREEN} \\ \cline{2-4}
+  & \texttt{BTN\_1} & Dừng \texttt{TIMER\_BLINK} & \texttt{AUTO\_INIT} \\ \hline
+\multirow{4}{*}{\texttt{TUNE\_GREEN}} 
+  & \texttt{BTN\_3} & Nhấn: $+1\text{ s}$; giữ: $-1\text{ s}$ cho \texttt{tune\_green} ($1\text{–}99\text{ s}$) & \texttt{TUNE\_GREEN} \\ \cline{2-4}
+  & \texttt{BTN\_4} & Kiểm tra $R = G + Y$; lưu và báo \texttt{SAVED} hoặc \texttt{ERROR} & \texttt{TUNE\_GREEN} \\ \cline{2-4}
+  & \texttt{BTN\_2} & Chuyển sang chỉnh đèn Vàng & \texttt{TUNE\_YELLOW} \\ \cline{2-4}
+  & \texttt{BTN\_1} & Dừng \texttt{TIMER\_BLINK} & \texttt{AUTO\_INIT} \\ \hline
+\multirow{4}{*}{\texttt{TUNE\_YELLOW}} 
+  & \texttt{BTN\_3} & Nhấn: $+1\text{ s}$; giữ: $-1\text{ s}$ cho \texttt{tune\_yellow} ($1\text{–}99\text{ s}$) & \texttt{TUNE\_YELLOW} \\ \cline{2-4}
+  & \texttt{BTN\_4} & Kiểm tra $R = G + Y$; lưu và báo \texttt{SAVED} hoặc \texttt{ERROR} & \texttt{TUNE\_YELLOW} \\ \cline{2-4}
+  & \texttt{BTN\_2} & Quay lại chỉnh đèn Đỏ & \texttt{TUNE\_RED} \\ \cline{2-4}
+  & \texttt{BTN\_1} & Dừng \texttt{TIMER\_BLINK} & \texttt{AUTO\_INIT} \\ \hline
+\end{tabularx}
+\end{table}
+\subsection{Hiện thực máy trạng thái}
+\subsubsection{Hiện thực máy trạng thái chế độ chỉnh thời gian}
+
+Máy trạng thái chế độ tunning được hiện thực trong file \texttt{fsm\_tuning.h} và \texttt{fsm\_tuning.c}, với hàm thực thi chính \texttt{fsm\_tuning\_run()} được lập lịch chạy định kỳ mỗi $10\text{ ms}$. Bên trong hàm này, câu lệnh \texttt{switch (status)} điều phối luồng xử lý qua trạng thái khởi tạo \texttt{TUNE\_INIT} và ba trạng thái hiệu chỉnh thông số (\texttt{TUNE\_RED}, \texttt{TUNE\_GREEN}, \texttt{TUNE\_YELLOW}). Nhằm tránh lặp lại code giữa ba trạng thái chỉnh màu đèn, các tác vụ dùng chung được đóng gói thành ba hàm nội bộ (\texttt{static}): \texttt{blink()} điều khiển hai tuyến đèn nhấp nháy luân phiên chu kỳ $500\text{ ms}$, \texttt{change\_time()} cập nhật giá trị tăng/giảm trong miền $[1, 99]\text{ s}$ theo sự kiện nhấn ngắn hoặc nhấn giữ, và \texttt{save\_times()} kiểm tra điều kiện đồng bộ pha $T_{\text{Đỏ}} = T_{\text{Xanh}} + T_{\text{Vàng}}$ trước khi ghi nhận tham số mới.
+
+Về tính độc lập phần cứng, file \texttt{fsm\_tuning.c} hoàn toàn không chứa bất kỳ lời gọi thư viện HAL nào (\texttt{HAL\_GPIO\_*}, \texttt{HAL\_I2C\_*}) và thậm chí không nạp tệp tiêu đề phần cứng \texttt{main.h} hay \texttt{stm32f1xx\_hal.h}. Thay vào đó, mọi tương tác ngoại vi đều được trừu tượng hóa hoàn toàn qua giao diện của các module lớp dưới ở mục 3.3[cite: 2]: trạng thái đèn giao thông được điều khiển thông qua \texttt{traffic\_set()}; nhịp nhấp nháy được quản lý qua \texttt{timer\_set()} và \texttt{timer\_stop()} của module \texttt{software\_timer}; các thao tác người dùng được đọc và xóa thông qua các mảng cờ \texttt{button\_flag[]}, \texttt{button\_short\_flag[]} và \texttt{button\_long\_flag[]} của module \texttt{button}. Đặc biệt, máy trạng thái cũng không gọi trực tiếp hàm xuất chuỗi ra LCD mà chỉ cập nhật các biến trạng thái dùng chung trong \texttt{global.c} (\texttt{tune\_red}, \texttt{tune\_green}, \texttt{tune\_yellow}, \texttt{tune\_message}), để tác vụ \texttt{display\_run()} tự động đồng bộ nội dung hiển thị lên LCD sau mỗi $250\text{ ms}$.
+
+Bên cạnh kiến trúc phân lớp, mã nguồn tuân thủ nhất quán quy ước đặt tên thống nhất của nhóm trên cả ba phương diện:
+\begin{itemize}
+    \item \textbf{Tên tệp:} Sử dụng chữ thường nối bằng dấu gạch dưới (\texttt{snake\_case}) theo mẫu \texttt{fsm\_<chế\_độ>.h/.c} (ví dụ: \texttt{fsm\_tuning.h}, \texttt{fsm\_tuning.c})[cite: 1].
+    \item \textbf{Tên hàm:} Hàm giao diện công khai đặt theo quy tắc \texttt{<module>\_<hành\_động>} (\texttt{fsm\_tuning\_run})[cite: 1]; các hàm xử lý nội bộ khai báo từ khóa \texttt{static} và đặt tên theo động từ mô tả chức năng (\texttt{blink}, \texttt{change\_time}, \texttt{save\_times}).
+    \item \textbf{Tên biến, hằng số và trạng thái:} Các biến cục bộ và biến toàn cục dùng chữ thường nối gạch dưới có tiền tố ngữ cảnh (\texttt{tune\_red}, \texttt{tune\_message}, \texttt{blink\_on}); các hằng số cấu hình dùng chữ in hoa (\texttt{BLINK\_MS}, \texttt{TIME\_MIN}, \texttt{TIME\_MAX}); còn các hằng liệt kê trạng thái và chỉ số ngoại vi sử dụng tiền tố phân nhóm viết hoa (\texttt{TUNE\_INIT}, \texttt{TUNE\_RED}, \texttt{BUTTON\_SET}, \texttt{TIMER\_BLINK}).
+\end{itemize}
+
+\begin{lstlisting}[language=C, basicstyle=\footnotesize\ttfamily, breaklines=true, columns=flexible, caption={Mã nguồn hiện thực máy trạng thái chế độ chỉnh thời gian (\texttt{fsm\_tuning.c})}]
+#include "fsm_tuning.h"
+#include "global.h"
+#include "button.h"
+#include "software_timer.h"
+#include "traffic_light.h"
+
+#define BLINK_MS    500
+#define TIME_MIN    1
+#define TIME_MAX    99
+
+static int blink_on = 0;
+
+static void blink(int colour) {
+    if (timer_flag[TIMER_BLINK] == 1) {
+        blink_on = !blink_on;
+        timer_set(TIMER_BLINK, BLINK_MS);
+    }
+    if (blink_on == 1) {
+        traffic_set(1, colour);
+        traffic_set(2, TRAFFIC_OFF);
+    } else {
+        traffic_set(1, TRAFFIC_OFF);
+        traffic_set(2, colour);
+    }
+}
+
+static int change_time(int value) {
+    if (button_short_flag[BUTTON_SET] == 1) {
+        button_short_flag[BUTTON_SET] = 0;
+        tune_message = TUNE_MSG_NONE;
+        if (value < TIME_MAX) value++;
+    }
+    if (button_long_flag[BUTTON_SET] == 1) {
+        button_long_flag[BUTTON_SET] = 0;
+        tune_message = TUNE_MSG_NONE;
+        if (value > TIME_MIN) value--;
+    }
+    return value;
+}
+
+static void save_times(void) {
+    if (tune_red == tune_green + tune_yellow) {
+        time_red = tune_red;
+        time_green = tune_green;
+        time_yellow = tune_yellow;
+        tune_message = TUNE_MSG_SAVED;
+    } else {
+        tune_message = TUNE_MSG_ERROR;
+    }
+}
+
+void fsm_tuning_run(void) {
+    switch (status) {
+    case TUNE_INIT:
+        tune_red = time_red; tune_green = time_green; tune_yellow = time_yellow;
+        tune_message = TUNE_MSG_NONE;
+        button_flag[BUTTON_NEXT] = 0; button_flag[BUTTON_SAVE] = 0;
+        button_short_flag[BUTTON_SET] = 0; button_long_flag[BUTTON_SET] = 0;
+        blink_on = 1;
+        timer_set(TIMER_BLINK, BLINK_MS);
+        status = TUNE_RED;
+        break;
+
+    case TUNE_RED:
+        blink(TRAFFIC_RED);
+        tune_red = change_time(tune_red);
+        if (button_flag[BUTTON_NEXT] == 1) { button_flag[BUTTON_NEXT] = 0; status = TUNE_GREEN; }
+        if (button_flag[BUTTON_SAVE] == 1) { button_flag[BUTTON_SAVE] = 0; save_times(); }
+        if (button_flag[BUTTON_MODE] == 1) {
+            button_flag[BUTTON_MODE] = 0;
+            timer_stop(TIMER_BLINK);
+            status = AUTO_INIT;
+        }
+        break;
+
+    case TUNE_GREEN:
+        blink(TRAFFIC_GREEN);
+        tune_green = change_time(tune_green);
+        if (button_flag[BUTTON_NEXT] == 1) { button_flag[BUTTON_NEXT] = 0; status = TUNE_YELLOW; }
+        if (button_flag[BUTTON_SAVE] == 1) { button_flag[BUTTON_SAVE] = 0; save_times(); }
+        if (button_flag[BUTTON_MODE] == 1) {
+            button_flag[BUTTON_MODE] = 0;
+            timer_stop(TIMER_BLINK);
+            status = AUTO_INIT;
+        }
+        break;
+
+    case TUNE_YELLOW:
+        blink(TRAFFIC_YELLOW);
+        tune_yellow = change_time(tune_yellow);
+        if (button_flag[BUTTON_NEXT] == 1) { button_flag[BUTTON_NEXT] = 0; status = TUNE_RED; }
+        if (button_flag[BUTTON_SAVE] == 1) { button_flag[BUTTON_SAVE] = 0; save_times(); }
+        if (button_flag[BUTTON_MODE] == 1) {
+            button_flag[BUTTON_MODE] = 0;
+            timer_stop(TIMER_BLINK);
+            status = AUTO_INIT;
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+\end{lstlisting}
+

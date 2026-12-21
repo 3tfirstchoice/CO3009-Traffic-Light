@@ -1,0 +1,47 @@
+\section{Thiết kế dự án}
+\subsection{Tổng quan các chế độ hoạt động}
+Chế độ điều chỉnh thời gian (tuning) cho phép cấu hình lại thời lượng sáng (tính theo giây, trong phạm vi từ $1\text{ s}$ đến $99\text{ s}$) cho ba loại đèn đỏ, xanh và vàng mà không làm gián đoạn an toàn giao thông tại ngã tư. Khi bước vào chế độ chỉnh thời gian, hệ thống mặc định chọn thông số đèn đỏ trước và chuyển sang chu trình hiệu chỉnh tuần tự qua ba màu đèn (đỏ $\rightarrow$ xanh $\rightarrow$ vàng $\rightarrow$ đỏ) mỗi khi người dùng nhấn nút chuyển thông số. Tại mỗi bước chỉnh, hai tuyến đèn giao thông nhấp nháy luân phiên (tần số $2\text{ Hz}$) đúng màu đèn đang được chọn. Người dùng tăng giá trị thời gian bằng cách nhấn ngắn nút chỉnh, hoặc giảm giá trị bằng cách nhấn giữ nút này. Màn hình LCD hiển thị rõ thông số đang chỉnh ở hàng trên cùng bộ ba giá trị tạm thời (\texttt{R... G... Y...}) ở hàng dưới. Sau khi điều chỉnh xong, người dùng nhấn nút xác nhận để lưu; hệ thống chỉ chấp nhận cập nhật nếu tổng thời gian đèn xanh và đèn vàng bằng đúng thời gian đèn đỏ ($T_{\text{Đỏ}} = T_{\text{Xanh}} + T_{\text{Vàng}}$) nhằm đảm bảo tính đồng bộ chu kỳ giữa hai tuyến đường.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Chức năng của các nút nhấn trong từng chế độ hoạt động}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{|l|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+\hline
+\multicolumn{1}{|c|}{\textbf{Nút nhấn}} & \multicolumn{1}{c|}{\textbf{Chế độ tự động}} & \multicolumn{1}{c|}{\textbf{Chế độ bằng tay}} & \multicolumn{1}{c|}{\parbox[c]{3.3cm}{\centering\textbf{Chế độ chỉnh\\thời gian}}} \\ \hline
+Nút 1 (D7) & [...] & [...] & Chuyển sang chế độ Tự động (hủy bỏ các thay đổi chưa lưu). \\ \hline
+Nút 2 (D8) & [...] & [...] & Chuyển tuần tự màu đèn cần chỉnh ($\text{Đỏ} \rightarrow \text{Xanh} \rightarrow \text{Vàng}$). \\ \hline
+Nút 3 (D9) & [...] & [...] & Nhấn ngắn: tăng $+1\text{ s}$; nhấn giữ: giảm $-1\text{ s}$ (giới hạn $1\text{–}99\text{ s}$). \\ \hline
+Nút 4 (D10) & [...] & [...] & Xác nhận lưu thời gian mới (khi $T_{\text{Đỏ}} = T_{\text{Xanh}} + T_{\text{Vàng}}$). \\ \hline
+Nút USER (PC13) & [...] & [...] & Không sử dụng. \\ \hline
+\end{tabularx}
+\end{table}
+\subsection{Máy trạng thái chuyển chế độ}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{Images/fsm_2.pdf}
+    \caption{Máy trạng thái chuyển chế độ}
+    \label{fig:fsm_mode}
+\end{figure}
+\subsection{Phân tích chuyển đổi giữa các chế độ lớn}
+
+\subsubsection{Từ chế độ tự động sang chế độ bằng tay}
+
+\subsubsection{Từ chế độ bằng tay sang chế độ chỉnh thời gian}
+Khi hệ thống đèn giao thông đang ở chế độ manual, việc nhấn nút 1 (BTN\_1) sẽ chuyển trạng thái hệ thống sang chế độ điều chỉnh thời gian (tunning). Ở trạng thái tunning, hai tuyến đèn giao thông không còn sáng tắt đèn như ở chế độ manual mà chuyển sang nhấp nháy luân phiên với chu kỳ 500ms, ứng với tần số 2Hz của blink timer. Hai tuyến đèn giao thông cùng nhấp nháy với một màu đèn tương ứng với thời gian đèn đang được hiệu chỉnh. 
+
+Về mặt quản lý tài nguyên và task hệ thống, danh sách các task định kỳ trong scheduler vẫn tiếp tục hoạt động ổn định, không cần xóa hay thêm task mới. Đối với software timer, khi chuyển trạng thái từ manual sang tunning, auto timer được dừng và hệ thống kích hoạt blink timer để đèn nhấp nháy ở chế độ tunning. Đồng thời, các giá trị thời gian hiện tại của các đèn được sao lưu sang các biến tạm đề phòng người dùng không điều chỉnh thời gian trong chế độ tunning. Các cờ sự kiện còn tồn đọng của các nút chức năng 2, 3 và 4, và trạng thái thông báo tune\_message được xóa về mặc định để tránh tình trạng hệ thống tự động tăng/giảm giá trị hoặc lưu nhầm ngay thời điểm vừa chuyển chế độ.
+
+Khi trạng thái hệ thống chuyển sang tunning, nội dung hiển thị trên màn hình LCD 16x2 cũng được cập nhật tương ứng. Màn hình hiển thị giao diện cấu hình thời gian với hàng 0 hiển thị tên thông số đang hiệu chỉnh kèm giá trị hiện tại (SET RED: <giá trị>), trong khi hàng 1 hiển thị đồng thời cả ba giá trị tạm thời theo định dạng R<đỏ> G<xanh> Y<vàng> để người dùng dễ dàng theo dõi và cân đối tổng thời gian trước khi xác nhận lưu.
+
+Về khía cạnh an toàn, quá trình chuyển sang chế độ tunning đảm bảo không xảy ra tình huống hai tuyến đường cùng sáng đèn Xanh. Khi bước vào chế độ này, luồng giao thông bình thường được tạm ngưng; cơ chế nhấp nháy chỉ tác động lên duy nhất một màu đèn đang được chọn chỉnh và luôn bật luân phiên giữa hai tuyến (tại mỗi nửa chu kỳ 500 ms, khi Tuyến 1 sáng thì Tuyến 2 tắt hoàn toàn và ngược lại). Nhờ vậy, ngay cả khi người dùng chuyển tiếp sang bước chỉnh đèn xanh, tại mọi thời điểm chỉ có tối đa một tuyến hiển thị tín hiệu xanh, đảm bảo tính an toàn nhất quán cho toàn hệ thống.
+\subsubsection{Từ chế độ chỉnh thời gian về chế độ tự động}
+Trước khi quay về chế độ tự động, các thời gian của đèn mới được điều chỉnh cần được kiểm tra điều kiện hợp lệ. Các thông số người dùng điều chỉnh qua nút BTN\_3 chỉ được lưu tạm thời trên các biến trung gian (tune\_red, tune\_green, tune\_yellow). Khi nhấn BTN\_4, hệ thống kiểm tra điều kiện đồng bộ thời gian giữa hai tuyến đường: thời gian đèn đỏ phải bằng tổng thời gian đèn xanh và đèn vàng ($T_{\text{Đỏ}} = T_{\text{Xanh}} + T_{\text{Vàng}}$). Nếu thỏa mãn điều kiện này, các giá trị tạm mới được ghi vào thời gian đèn chính thức và màn hình hiển thị thông báo SAVED. Ngược lại, hệ thống từ chối cập nhật, giữ nguyên bộ thông số hợp lệ trước đó và báo lỗi ERROR: $R != G+Y$ để người dùng điều chỉnh lại. Trường hợp người dùng nhấn BTN\_1 để thoát trực tiếp khi chưa lưu, mọi thay đổi tạm thời chưa hợp lệ sẽ bị hủy bỏ hoàn toàn.
+
+Khi người dùng nhấn BTN\_1 để chuyển từ chế độ điều chỉnh thời gian sang tự động, hệ thống dừng blink timer và chuyển về trạng thái khởi tạo của chế độ tự động. Tại bước này, các task định kỳ trong scheduler tiếp tục chạy bình thường, trong khi auto timer được nạp lại giá trị đếm ngược mới. Ngay sau đó, hệ thống chuyển sang AUTO\_RED1\_GREEN2: cả hai tuyến ngừng nhấp nháy và tuyến 1 bật đèn Đỏ, tuyến 2 bật đèn xanh.
+
+Trên màn hình LCD 16x2, giao diện hiển thị tương ứng với chế độ tự động. Cụ thể, hàng 0 hiển thị chữ AUTO đi kèm bộ ba thời gian  hiện tại đang có hiệu lực (R<đỏ> G<xanh> Y<vàng>), giúp người vận hành xác nhận trực quan thông số mới đã được áp dụng hay chưa; đồng thời hàng 1 khôi phục việc hiển thị dữ liệu môi trường (T:<nhiệt độ>C H:<độ ẩm>\%) cập nhật định kỳ từ cảm biến DHT20.
+
+Về mặt an toàn giao thông, việc chuyển từ chế độ tunning về tự động được bảo vệ bởi hai ràng buộc. Thứ nhất, điều kiện $T_{\text{Đỏ}} = T_{\text{Xanh}} + T_{\text{Vàng}}$ đảm bảo thời gian đèn đỏ của một tuyến luôn khớp chính xác với tổng thời gian đèn xanh và đèn vàng của tuyến giao cắt. Thứ hai, việc luôn đi qua trạng thái AUTO\_INIT để khởi động lại chu kỳ từ đầu với thời gian đếm ngược mới thay vì tiếp tục trạng thái dở dang giúp đồng bộ lại toàn bộ pha đèn và bộ đếm, đảm bảo hai tuyến đường không bao giờ cùng sáng đèn xanh tại bất kỳ thời điểm nào.

@@ -44,7 +44,7 @@ static void dht20_read_result(void)
     raw_temperature = (raw_temperature << 8) | data[5];
 
     humidity = (int)((raw_humidity * 100 + FULL_SCALE / 2) / FULL_SCALE);
-    temperature = (int)((raw_temperature * 200 + FULL_SCALE / 2) / FULL_SCALE) - 50;
+    temperature = (int)((raw_temperature * 2000 + FULL_SCALE / 2) / FULL_SCALE) - 500;
 }
 
 // Task, every 2 s

@@ -26,7 +26,17 @@ static void show_environment(void)
 {
     lcd_set_cursor(1, 0);
     lcd_print_string("T:");
-    lcd_print_number(dht20_get_temperature());
+
+    int temperature = dht20_get_temperature();     // x10
+    if (temperature < 0)
+    {
+        lcd_print_string("-");
+        temperature = -temperature;
+    }
+    lcd_print_number(temperature / 10);
+    lcd_print_string(".");
+    lcd_print_number(temperature % 10);
+
     lcd_print_string("C H:");
     lcd_print_number(dht20_get_humidity());
     lcd_print_string("%");
